@@ -1,0 +1,64 @@
+name: Release standalone bundle
+
+# On a tag like v15.3.0-satchel.1, builds scratch-gui's standalone bundle and attaches it to a GitHub Release, for an
+# embedding app to depend on by URL. The tag's version is scratch-gui's own, plus a counter.
+on:
+  push:
+    tags:
+      - 'v*-satchel.*'
+
+permissions: {}
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          cache: 'npm'
+          node-version-file: '.nvmrc'
+
+      - name: Check the tag matches scratch-gui's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          gui_version=$(node -p "require('./packages/scratch-gui/package.json').version")
+          case "$TAG" in
+            "v$gui_version"-satchel.*) ;;
+            *) echo "::error::Tag $TAG doesn't start with scratch-gui's version, v$gui_version-satchel." >&2; exit 1 ;;
+          esac
+
+      - uses: ./.github/actions/install-dependencies
+
+      # The standalone bundle needs the other editor packages built first
+      - name: Build
+        run: |
+          npm run build --workspace=packages/task-herder --workspace=packages/scratch-storage \
+            --workspace=packages/scratch-svg-renderer --workspace=packages/scratch-paint \
+            --workspace=packages/scratch-render --workspace=packages/scratch-vm
+          rm -rf packages/scratch-gui/dist
+          CI=1 npm run build:dist-standalone --workspace=packages/scratch-gui
+
+      - name: Pack
+        env:
+          TAG: ${{ github.ref_name }}
+        run: .github/scripts/pack-standalone-bundle.sh "${TAG#v}" release
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" release/*.tgz --verify-tag --title "Editor bundle $TAG" --notes "scratch-gui's standalone bundle, built from the \`hooks\` branch of this fork of Scratch's editor.
+
+          - \`scratch-editor-hooks-bundle-${TAG#v}.tgz\` is the bundle, as a package an app can depend on by this release's URL. It includes React and Redux, so it has no dependencies.
+          - \`scratch-editor-hooks-bundle-${TAG#v}-source-maps.tgz\` holds its source maps, for debugging.
+
+          Corresponding source: [\`$TAG\`](https://github.com/${GITHUB_REPOSITORY}/tree/$TAG). Licensed under AGPL-3.0-only, like scratch-gui."
