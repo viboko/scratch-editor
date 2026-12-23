@@ -42,7 +42,8 @@ jobs:
         run: |
           npm run build --workspace=packages/task-herder --workspace=packages/scratch-storage \
             --workspace=packages/scratch-svg-renderer --workspace=packages/scratch-paint \
-            --workspace=packages/scratch-render --workspace=packages/scratch-vm
+            --workspace=packages/scratch-render --workspace=packages/scratch-blocks \
+            --workspace=packages/scratch-vm
           rm -rf packages/scratch-gui/dist
           CI=1 npm run build:dist-standalone --workspace=packages/scratch-gui
 
